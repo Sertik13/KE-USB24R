@@ -1,0 +1,81 @@
+
+#------------------------------------------------------------------------------------
+# for ROS 7 only !
+# function for KernelChip Ke-USB24R module ON/OFF Relay & Line
+# by Sertik 14/11/2026
+#------------------------------------------------------------------------------------
+
+:global fUSB24R do={
+
+:local USBport 
+:local IpAddress 127.0.0.1
+:local IpPort  2828
+:local USBansw
+:local USBresLinuxName "Ke-USB24R"
+:global Usb24RExtFlag false
+
+# check ROS version
+:local version [:pick [/system resource get version] 0 1]
+:if ($version != "7") do={:return "Error: $0 for RouterOS v7 only !"}
+
+:local cmd $1
+        :if ($1="Relay" or $1="Line") do={} else={
+        :return "Error Ke-USB24R command [Relay or Line]"}
+
+:local Nreleline [:tonum $2]
+
+  :if ($cmd="Relay") do={
+    :set $cmd "REL"
+    :if ([:typeof $Nreleline] != "num" || $Nreleline < 1 || $Nreleline > 4) do={\
+        :return "Error Ke-USB24R set relay number [1-4]"}
+      }
+ :if ($cmd="Line") do={
+    :set $cmd "WR"
+    :if ([:typeof $Nreleline] != "num" || $Nreleline < 1 || $Nreleline > 18) do={\
+        :return "Error Ke-USB24R set line number [1-18]"}
+      }
+
+:local action
+     :if ($3="ON" or $3="OFF") do={} else={
+        :return "Error Ke-USB24R action ON/OFF"}
+    :if ($3="ON") do={:set $action 1} else={:set $action 0}
+
+# seek Ke-USB24R in system resource
+:local Usb24RExtName
+:do {
+   :set Usb24RExtName [/system resource hardware get [/system resource hardware find name~$USBresLinuxName] name]
+    } on-error={}
+:if ($Usb24RExtName=$USBresLinuxName) do={:set Usb24RExtFlag true}
+:if ($Usb24RExtFlag=false) do={:return "Error: Not find Ke-USB24R module in ROS system. Please, check device in USB port"}
+
+# get usb port thith Ke-USB24R module
+      :set USBport  [/system resource hardware get [/system resource hardware find name=$Usb24RExtName] location]
+
+# delete port-access
+     /port remote-access remove [/port remote-access find]  
+     :delay 1s
+
+# set port remote-access for Mikrotik router
+     /port remote-access add port=$USBport protocol=rfc2217 ip-port=$IpPort local-address=$IpAddress
+     :delay 2s
+
+# transfer command for USB24R module rele
+    do {
+         :set USBansw [/tool fetch address=$IpAddress port=$IpPort mode=http http-method=post output=user http-data="\$KE,$cmd,$Nreleline,$action\r\n" duration=100ms]
+      } on-error={}
+:put "Module Ke-USB24R: $1 number $Nreleline is $3"
+:delay 1s
+
+# delete port-access
+     /port remote-access remove [/port remote-access find]
+
+:return $USBansw
+}
+
+# usage:
+#
+# $fUSB24R Relay 1 ON
+# $fUSB24R Line 5 OFF
+# 
+# for i from=1 to=4 do={ $fUSB24R Relay $i ON}
+# for i from=3 to=10 do={ $fUSB24R Line $i OFF}
