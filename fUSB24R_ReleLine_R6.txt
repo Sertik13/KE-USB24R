@@ -1,0 +1,97 @@
+
+
+#------------------------------------------------------------------------------------
+# for ROS 6 only !
+# function for KernelChip Ke-USB24R module ON/OFF Relay or Line 
+# by Sertik 14/11/2026
+#------------------------------------------------------------------------------------
+
+:global fUSB24R do={
+
+:local USBport 
+:local IpAddress 127.0.0.1
+:local IpPort  2828
+:local USBansw
+:local USBresLinuxName "Ke-USB24R"
+:local portTypeUSB "usb"
+:global USB24Rport
+:local NewPort
+:local NowPort $USB24Rport; # сохранить текущий порт
+
+:global Usb24RExtFlag false
+
+# check ROS version
+:local version [:pick [/system resource get version] 0 1]
+:if ($version != "6") do={:return "Error: for RouterOS v6 only !"}
+
+:local cmd $1
+        :if ($1="Relay" or $1="Line") do={} else={
+        :return "Error Ke-USB24R command [Relay or Line]"}
+
+:local Nreleline [:tonum $2]
+
+  :if ($cmd="Relay") do={
+    :set $cmd "REL"
+    :if ([:typeof $Nreleline] != "num" || $Nreleline < 1 || $Nreleline > 4) do={\
+        :return "Error Ke-USB24R set relay number [1-4]"}
+      }
+ :if ($cmd="Line") do={
+    :set $cmd "WR"
+    :if ([:typeof $Nreleline] != "num" || $Nreleline < 1 || $Nreleline > 18) do={\
+        :return "Error Ke-USB24R set line number [1-18]"}
+      }
+
+:local action
+     :if ($3="ON" or $3="OFF") do={} else={
+        :return "Error Ke-USB24R action ON/OFF"}
+    :if ($3="ON") do={:set $action 1} else={:set $action 0}
+
+# seek Ke-USB24R in system resource
+:local Usb24RExtName
+:do {
+   :set Usb24RExtName [/system resource usb get [/system resource usb find name~$USBresLinuxName] name]
+    } on-error={}
+:if ($Usb24RExtName=$USBresLinuxName) do={:set Usb24RExtFlag true}
+:if ($Usb24RExtFlag=false) do={:return "Error: Not find Ke-USB24R module in ROS system. Please, check device in USB port"}
+
+# get usb port thith Ke-USB24R module
+
+   :foreach portId in=[/port find name~$portTypeUSB !inactive] do={:set USB24Rport ([/port get $portId]->"name")}
+
+# если возможный порт так и не найден или изначально в $USB24Rport установлен ошибочный порт, то выдать ошибку
+    :if (([:len $NewPort]=0) or ([:len [/port find name=$NewPort]]=0)) do={:return "Error: Not find port for USB24R module, port inactive or busy. Please, check /port"}
+
+
+# если функцией был найден (определён) новый порт, а $USB24Rport, который использовался функцией ранее,  инактивировался, то выбрать в качестве рабочего новый найденный порт
+   :if (($NowPort!=$NewPort) and ([/port find name=$NowPort and inactive=yes])) do={:set USB24Rport $NewPort} else={:set USB24Rport $NowPort}
+   :if ([:len $USB24Rport]=0) do={:set USB24Rport $NewPort}
+
+# delete port-access
+     /port remote-access remove [/port remote-access find]  
+     :delay 1s
+
+# set port remote-access for Mikrotik router
+     /port remote-access add port=$USBport protocol=rfc2217 tcp-port=$IpPort local-address=$IpAddress
+     :delay 2s
+
+# transfer command for USB24R module rele
+    do {
+         :set USBansw [/tool fetch address=$IpAddress port=$IpPort mode=http http-method=post output=user http-data="\$KE,$cmd,$Nreleline,$action\r\n" duration=100ms]
+      } on-error={}
+:put "Module Ke-USB24R: $1 number $Nreleline is $3"
+:delay 1s
+
+# delete port-access
+     /port remote-access remove [/port remote-access find]
+
+:return $USBansw
+}
+
+# usage:
+#
+# $fUSB24R Relay 1 ON
+# $fUSB24R Line 2 OFF
+# 
+# for i from=1 to=4 do={ $fUSB24R Relay $i ON}
+# for i from=7 to=14 do={ $fUSB24R Line $i OFF}
+
