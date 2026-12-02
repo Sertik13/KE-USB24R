@@ -16,7 +16,7 @@
 :local portTypeUSB "usb"
 :global USB24Rport
 :local NewPort
-:local NowPort $USB24Rport; # сохранить текущий порт
+:local NowPort $USB24Rport
 
 :global Usb24RExtFlag false
 
@@ -58,11 +58,11 @@
 
    :foreach portId in=[/port find name~$portTypeUSB !inactive] do={:set USB24Rport ([/port get $portId]->"name")}
 
-# если возможный порт так и не найден или изначально в $USB24Rport установлен ошибочный порт, то выдать ошибку
+# 
     :if (([:len $NewPort]=0) or ([:len [/port find name=$NewPort]]=0)) do={:return "Error: Not find port for USB24R module, port inactive or busy. Please, check /port"}
 
 
-# если функцией был найден (определён) новый порт, а $USB24Rport, который использовался функцией ранее,  инактивировался, то выбрать в качестве рабочего новый найденный порт
+# 
    :if (($NowPort!=$NewPort) and ([/port find name=$NowPort and inactive=yes])) do={:set USB24Rport $NewPort} else={:set USB24Rport $NowPort}
    :if ([:len $USB24Rport]=0) do={:set USB24Rport $NewPort}
 
